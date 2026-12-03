@@ -5,6 +5,9 @@ import (
 	"net/http/httputil"
 	"sync/atomic"
 
+	"balancer/internal/config"
+	healthchecker "balancer/internal/health-checker"
+
 	"github.com/hashicorp/go-hclog"
 )
 
@@ -13,28 +16,38 @@ type LoadBalancer struct {
 	Servers []*Backend
 	Counter uint64
 	Proxy   *httputil.ReverseProxy
+	checker *healthchecker.Checker
 }
 
-func NewLoadBalacner(log hclog.Logger, servers map[string]string) *LoadBalancer {
+func NewLoadBalancer(log hclog.Logger, servers []config.Backend, checker *healthchecker.Checker) *LoadBalancer {
 	backends := make([]*Backend, 0, len(servers))
-	counter := uint64(0)
 
-	for i, v := range servers {
-		backends = append(backends, NewBackend(log, i, v))
+	for _, server := range servers {
+		backends = append(backends, NewBackend(log, server.Name, server.URL))
 	}
 
 	lb := &LoadBalancer{
 		log:     log,
 		Servers: backends,
-		Counter: counter,
 		Proxy:   nil,
+		checker: checker,
 	}
 
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetXForwarded()
 			// Set server
+			for range lb.Servers {
+				index := atomic.AddUint64(&lb.Counter, 1) % uint64(len(lb.Servers))
+				backend := lb.Servers[index]
+				if lb.checker.IsHealthy(backend.TargetURL.String()) {
+					r.SetURL(backend.TargetURL)
+					return
+				}
+				lb.log.Warn("backend is unhealthy, skipping", "url", backend.TargetURL.String())
+			}
 			index := atomic.AddUint64(&lb.Counter, 1) % uint64(len(lb.Servers))
+			lb.log.Warn("all backends are unhealthy, forwarding anyway", "url", lb.Servers[index].TargetURL.String())
 			r.SetURL(lb.Servers[index].TargetURL)
 		},
 		Transport: &http.Transport{
@@ -47,6 +60,6 @@ func NewLoadBalacner(log hclog.Logger, servers map[string]string) *LoadBalancer 
 }
 
 func (lb *LoadBalancer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	lb.log.Info("Serve")
+	lb.log.Debug("Serve")
 	lb.Proxy.ServeHTTP(w, r)
 }

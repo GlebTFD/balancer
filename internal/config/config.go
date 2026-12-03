@@ -7,11 +7,16 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
+type Backend struct {
+	Name string `yaml:"name"`
+	URL  string `yaml:"url"`
+}
+
 type Config struct {
 	Server struct {
 		Port string `yaml:"port"`
 	} `yaml:"server"`
-	Backends map[string]string `yaml:"backends"`
+	Backends []Backend `yaml:"backends"`
 }
 
 func LoadConfig(path string) (*Config, error) {

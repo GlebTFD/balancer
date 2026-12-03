@@ -1,0 +1,9 @@
+server:
+  port: ":8080"
+backends:
+  - name: "server1"
+    url: "http://localhost:8081"
+  - name: "server2"
+    url: "http://localhost:8082"
+  - name: "server3"
+    url: "http://localhost:8083"

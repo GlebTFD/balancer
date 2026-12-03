@@ -2,6 +2,7 @@ package balancer
 
 import (
 	"net/url"
+	"os"
 
 	"github.com/hashicorp/go-hclog"
 )
@@ -13,13 +14,14 @@ type Backend struct {
 }
 
 func NewBackend(log hclog.Logger, serverName string, serverPath string) *Backend {
-	url, err := url.Parse(serverPath)
+	target, err := url.Parse(serverPath)
 	if err != nil {
 		log.Error("Error to parse url")
+		os.Exit(1)
 	}
 
 	return &Backend{
 		Name:      serverName,
-		TargetURL: url,
+		TargetURL: target,
 	}
 }
